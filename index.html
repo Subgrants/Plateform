@@ -73,7 +73,7 @@ function App(){
   const [missionSearch,setMissionSearch]=useState(''); const [missionStatutFilter,setMissionStatutFilter]=useState('Tous'); const [missionMissionnaireFilter,setMissionMissionnaireFilter]=useState('Tous'); const [missionSrsFilter,setMissionSrsFilter]=useState('Tous'); const [missionConflitFilter,setMissionConflitFilter]=useState('Tous'); const [missionExtraFilter,setMissionExtraFilter]=useState('Tous');
   const [chronoLimit,setChronoLimit]=useState(15);
   const [showMissionModal,setShowMissionModal]=useState(false); const [editingMission,setEditingMission]=useState(null); const [selectedMissionDetail,setSelectedMissionDetail]=useState(null); const [showMissionDetail,setShowMissionDetail]=useState(false);
-  const [missionForm,setMissionForm]=useState({titre:'', description:'',  srs_id:'', debut:new Date().toISOString().slice(0,10), fin:new Date(Date.now()+3*24*3600000).toISOString().slice(0,10), missionnaire_ids:[], statut:'prevu', demandeur_nom:'', rapport_text:'', rapport_statut:'', rapports:{}, missionnaire_dates:{}, paiement_effectue:false, paiement_reference:'', missionnaire_indemnites:{}}); const [useVariableDates,setUseVariableDates]=useState(false);
+  const [missionForm,setMissionForm]=useState({titre:'', description:'',  srs_id:'', debut:new Date().toISOString().slice(0,10), fin:new Date(Date.now()+3*24*3600000).toISOString().slice(0,10), missionnaire_ids:[], statut:'prevu', demandeur_nom:'', rapport_text:'', rapport_statut:'', rapports:{}, missionnaire_dates:{}, paiement_effectue:false, paiement_reference:'', rapport_reference:'', missionnaire_indemnites:{}}); const [useVariableDates,setUseVariableDates]=useState(false);
   const [missionMsg,setMissionMsg]=useState(null);
   const [showMissionnaireParam,setShowMissionnaireParam]=useState(false);
   const [missionnaireForm,setMissionnaireForm]=useState({nom:'', fonction:'', organisation:'', email:'', telephone:''});
@@ -185,6 +185,7 @@ function App(){
           voiture_numero: row.voiture_numero||'',
           paiement_effectue: row.paiement_effectue||false,
           paiement_reference: row.paiement_reference||'',
+          rapport_reference: row.rapport_reference||'',
           missionnaire_indemnites: row.missionnaire_indemnites||{},
           rapport_text: row.rapport_text||'',
           rapport_statut: row.rapport_statut||'',
@@ -830,6 +831,31 @@ function App(){
       setMissionMsg({type:'error', text:'❌ Erreur référence: '+e.message});
     }finally{ stopSaving(); }
   };
+  const handleUpdateRapportReference=async(newRef)=>{
+    if(!selectedMissionDetail) return;
+    const cleanRef=(newRef||'').trim();
+    if(!startSaving('Enregistrement de la référence du rapport...')) return;
+    const prevRef=selectedMissionDetail.rapport_reference||'';
+    const updatedDetail={...selectedMissionDetail, rapport_reference:cleanRef};
+    setSelectedMissionDetail(updatedDetail);
+    setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?updatedDetail:m));
+    try{
+      if(supa){
+        const {error}=await supa.from('missions').update({rapport_reference:cleanRef}).eq('id', selectedMissionDetail.id);
+        if(error && String(error.message).includes('rapport_reference')){
+          setMissionMsg({type:'error', text:'⚠️ Colonne manquante - Exécutez dans Supabase SQL: ALTER TABLE missions ADD COLUMN IF NOT EXISTS rapport_reference TEXT DEFAULT \'\';'});
+          setTimeout(()=>setMissionMsg(null),12000);
+        } else if(error) throw error;
+        else setMissionMsg({type:'success', text:'✅ Référence du rapport enregistrée'}); setTimeout(()=>setMissionMsg(null),3000);
+      }
+    }catch(e){
+      console.error('Référence rapport error', e);
+      const reverted={...selectedMissionDetail, rapport_reference:prevRef};
+      setSelectedMissionDetail(reverted);
+      setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?reverted:m));
+      setMissionMsg({type:'error', text:'❌ Erreur référence rapport: '+e.message});
+    }finally{ stopSaving(); }
+  };
   const fmtAr=(n)=>{ const v=Number(n); if(!n || isNaN(v) || v===0) return '—'; return v.toLocaleString('fr-FR',{minimumFractionDigits:0, maximumFractionDigits:2})+' Ar'; };
   const fmtMilliers=(n)=>{ if(n==null || n==='' || isNaN(Number(n))) return ''; return Number(n).toLocaleString('fr-FR',{minimumFractionDigits:0, maximumFractionDigits:2}); };
   const parseMontant=(str)=>{ if(str==null) return null; let s=String(str).trim().replace(/[\s\u00A0\u202F']/g,'').replace(',', '.'); s=s.replace(/[^0-9.]/g,''); const parts=s.split('.'); if(parts.length>2) s=parts[0]+'.'+parts.slice(1).join(''); if(s===''||s==='.') return null; const n=Number(s); return isNaN(n)?null:n; };
@@ -924,7 +950,7 @@ function App(){
   if(!selectedModule){
     return e('div',{className:'min-h-screen bg-[#F5F3FF]'},
       e('div',{className:'bg-[#5B21B6] text-white px-4 py-3 flex justify-between items-center shadow sticky top-0 z-40'},
-        e('div',{className:'flex items-center gap-3'},
+        e('div',{className:'flex items-center gap-2'},
           e('div',{className:'w-8 h-8 rounded-lg bg-white flex items-center justify-center text-[#5B21B6] font-bold'},'P'),
           e('div',null,
             e('div',{className:'font-bold text-[14px]'},'SUBGRANTS'),
@@ -1105,7 +1131,7 @@ function App(){
     return e('div',{className:'min-h-screen bg-[#F5F3FF] flex'},
       e('div',{className:'flex-1 min-w-0'},
         e('div',{className:'bg-[#5B21B6] text-white px-4 py-2.5 flex justify-between items-center sticky top-0 z-40 shadow'},
-          e('div',{className:'flex items-center gap-3'},
+          e('div',{className:'flex items-center gap-2'},
             e('button',{onClick:()=>setSelectedModule(null), className:'w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center'},'←'),
             e('div',{className:'w-8 h-8 rounded-lg bg-white flex items-center justify-center text-[16px]'},'✈️'),
             e('div',null,
@@ -1212,7 +1238,7 @@ function App(){
               ),
               missionExtraFilter!=='Tous' && e('button',{type:'button', onClick:()=>{ setMissionExtraFilter('Tous'); }, className:'bg-blue-100 hover:bg-blue-200 border border-blue-300 text-blue-800 px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 h-[32px]', title:'Retirer ce filtre'}, missionExtraFilter==='voiture'?'🚗 Location voiture ✕':missionExtraFilter==='paye'?'💰 Payé ✕':missionExtraFilter==='rapports'?'✅ Rapportés ✕':missionExtraFilter==='sans_rapports'?'📄 Sans rapports ✕':'💸 Non payé ✕'),
               e('button',{onClick:()=>{ setMissionSearch(''); setMissionStatutFilter('Tous'); setMissionMissionnaireFilter('Tous'); setMissionSrsFilter('Tous'); setMissionConflitFilter('Tous'); setMissionExtraFilter('Tous'); setMissionMsg({type:'success', text:'✅ Filtres réinitialisés'}); setTimeout(()=>setMissionMsg(null),1500); }, className:'bg-slate-100 hover:bg-slate-200 border px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 h-[32px] '+(missionSearch||missionStatutFilter!=='Tous'||missionMissionnaireFilter!=='Tous'||missionSrsFilter!=='Tous'||missionConflitFilter!=='Tous'||missionExtraFilter!=='Tous'?'bg-amber-100 border-amber-200 text-amber-800':'')},'↺ Reset'),
-              e('button',{onClick:()=>{ setEditingMission(null); setMissionForm({titre:'', description:'',  srs_id:(srs.find(x=>String(x.nom||'').toUpperCase().includes('PNLP')||String(x.code||'').toUpperCase().includes('PNLP')||String(x.id||'').toUpperCase().includes('PNLP'))?.id||srs[0]?.id||srs[0]?.nom||''), debut:new Date().toISOString().slice(0,10), fin:new Date(Date.now()+3*24*3600000).toISOString().slice(0,10), missionnaire_ids:[], statut:'prevu', demandeur_nom:currentUser?currentUser.nom:'', rapport_text:'', rapport_statut:'', rapports:{}, missionnaire_dates:{}, location_voiture:false, voiture_numero:'', paiement_effectue:false, paiement_reference:'', missionnaire_indemnites:{}}); setUseVariableDates(false); setShowMissionModal(true); }, className:'ml-auto btn-nouvelle-mission bg-[#5B21B6] hover:bg-[#4C1D95] text-white h-[32px] w-[32px] rounded-full shadow-sm flex items-center justify-center shrink-0', title:'Nouvelle mission'}, e('span',{className:'text-[18px] leading-none font-bold shrink-0'},'+'), e('span',{className:'label-nouvelle-mission text-[11px] font-bold'},'Nouvelle mission'))
+              e('button',{onClick:()=>{ setEditingMission(null); setMissionForm({titre:'', description:'',  srs_id:(srs.find(x=>String(x.nom||'').toUpperCase().includes('PNLP')||String(x.code||'').toUpperCase().includes('PNLP')||String(x.id||'').toUpperCase().includes('PNLP'))?.id||srs[0]?.id||srs[0]?.nom||''), debut:new Date().toISOString().slice(0,10), fin:new Date(Date.now()+3*24*3600000).toISOString().slice(0,10), missionnaire_ids:[], statut:'prevu', demandeur_nom:currentUser?currentUser.nom:'', rapport_text:'', rapport_statut:'', rapports:{}, missionnaire_dates:{}, location_voiture:false, voiture_numero:'', paiement_effectue:false, paiement_reference:'', rapport_reference:'', missionnaire_indemnites:{}}); setUseVariableDates(false); setShowMissionModal(true); }, className:'ml-auto btn-nouvelle-mission bg-[#5B21B6] hover:bg-[#4C1D95] text-white h-[32px] w-[32px] rounded-full shadow-sm flex items-center justify-center shrink-0', title:'Nouvelle mission'}, e('span',{className:'text-[18px] leading-none font-bold shrink-0'},'+'), e('span',{className:'label-nouvelle-mission text-[11px] font-bold'},'Nouvelle mission'))
             ),
 kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{className:'mt-3 p-2.5 bg-red-50 border border-red-200 rounded-xl text-[11px] text-red-800'},
               e('div',{className:'font-bold'},
@@ -1324,7 +1350,7 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                         m.paiement_effectue && e('div',{className:'flex flex-col items-end gap-0.5'}, e('span',{className:'text-[9px] px-2 py-1 rounded-full font-bold border flex items-center gap-1 '+col.bg+' '+col.text+' '+col.border},'💰 Payé'), m.paiement_reference && e('span',{className:'text-[9px] font-bold '+col.text+' truncate max-w-[140px]', title:m.paiement_reference}, 'Réf: '+m.paiement_reference)),
                         allRapportsCompletes ? e('span',{className:'text-[9px] px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 flex items-center gap-1'}, '🔒 Rapports complets') : e('div',{className:'flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200'},
                         e('div',{className:'flex gap-1.5'},
-                          e('button',{onClick:(ev)=>{ ev.stopPropagation(); setEditingMission(m); setMissionForm({titre:m.titre, description:m.description, lieu:'', objectif:m.objectif||'', srs_id:m.srs_id||srs[0]?.id||srs[0]?.nom||'', debut:m.debut, fin:m.fin, missionnaire_ids:m.missionnaire_ids||[], statut:m.statut, demandeur_nom:m.demandeur_nom||'', rapport_text:m.rapport_text||'', rapport_statut:m.rapport_statut||'', rapports:m.rapports||{}, missionnaire_dates:m.missionnaire_dates||{}, location_voiture:m.location_voiture||false, voiture_numero:m.voiture_numero||'', paiement_effectue:m.paiement_effectue||false, paiement_reference:m.paiement_reference||'', missionnaire_indemnites:m.missionnaire_indemnites||{}}); setUseVariableDates(!!(m.missionnaire_dates && Object.keys(m.missionnaire_dates).length>0)); setShowMissionModal(true); }, className:'w-7 h-7 rounded-full bg-white border border-slate-200 hover:bg-amber-50 hover:border-amber-300 flex items-center justify-center text-[11px] shadow-sm hover:scale-110 transition-all'},'✏️'),
+                          e('button',{onClick:(ev)=>{ ev.stopPropagation(); setEditingMission(m); setMissionForm({titre:m.titre, description:m.description, lieu:'', objectif:m.objectif||'', srs_id:m.srs_id||srs[0]?.id||srs[0]?.nom||'', debut:m.debut, fin:m.fin, missionnaire_ids:m.missionnaire_ids||[], statut:m.statut, demandeur_nom:m.demandeur_nom||'', rapport_text:m.rapport_text||'', rapport_statut:m.rapport_statut||'', rapports:m.rapports||{}, missionnaire_dates:m.missionnaire_dates||{}, location_voiture:m.location_voiture||false, voiture_numero:m.voiture_numero||'', paiement_effectue:m.paiement_effectue||false, paiement_reference:m.paiement_reference||'', rapport_reference:m.rapport_reference||'', missionnaire_indemnites:m.missionnaire_indemnites||{}}); setUseVariableDates(!!(m.missionnaire_dates && Object.keys(m.missionnaire_dates).length>0)); setShowMissionModal(true); }, className:'w-7 h-7 rounded-full bg-white border border-slate-200 hover:bg-amber-50 hover:border-amber-300 flex items-center justify-center text-[11px] shadow-sm hover:scale-110 transition-all'},'✏️'),
                           e('button',{onClick:async(ev)=>{ ev.stopPropagation(); if(confirm('Supprimer '+m.titre+' ?')){ setMissions(missions.filter(x=>x.id!==m.id)); if(supa){ try{ await supa.from('missions').delete().eq('id', m.id); }catch(e){} } } }, className:'w-7 h-7 rounded-full bg-white border border-slate-200 hover:bg-red-50 hover:border-red-300 flex items-center justify-center text-[11px] shadow-sm hover:scale-110 transition-all'},'🗑️')
                         )
                       )
@@ -1382,10 +1408,10 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
               if(editingMission){
                 const updated={...editingMission, ...missionForm};
                 if(supa){ try{ 
-                  const baseUpdate={titre:updated.titre, description:updated.description, lieu:updated.lieu, objectif:updated.objectif, srs_id:updated.srs_id, debut:updated.debut, fin:updated.fin, statut:updated.statut, demandeur_nom:updated.demandeur_nom, missionnaire_ids:updated.missionnaire_ids, rapport_text:updated.rapport_text, rapport_statut:updated.rapport_statut, location_voiture:updated.location_voiture||false, voiture_numero:updated.voiture_numero||''};
-                  const fullUpdate={...baseUpdate, rapports:updated.rapports||{}, missionnaire_dates:updated.missionnaire_dates||{}, paiement_effectue:updated.paiement_effectue||false, paiement_reference:updated.paiement_reference||'', missionnaire_indemnites:updated.missionnaire_indemnites||{}};
+                  const baseUpdate={titre:updated.titre, description:updated.description, lieu:updated.lieu, objectif:updated.objectif, srs_id:updated.srs_id, debut:updated.debut, fin:updated.fin, statut:updated.statut, demandeur_nom:updated.demandeur_nom, missionnaire_ids:updated.missionnaire_ids, rapport_text:updated.rapport_text, rapport_statut:updated.rapport_statut, rapport_reference:updated.rapport_reference||'', location_voiture:updated.location_voiture||false, voiture_numero:updated.voiture_numero||''};
+                  const fullUpdate={...baseUpdate, rapports:updated.rapports||{}, missionnaire_dates:updated.missionnaire_dates||{}, paiement_effectue:updated.paiement_effectue||false, paiement_reference:updated.paiement_reference||'', rapport_reference:updated.rapport_reference||'', missionnaire_indemnites:updated.missionnaire_indemnites||{}};
                   let {error}=await supa.from('missions').update(fullUpdate).eq('id', updated.id);
-                  if(error && (String(error.message).includes('rapports') || String(error.message).includes('missionnaire_dates') || String(error.message).includes('location_voiture') || String(error.message).includes('voiture_numero') || String(error.message).includes('paiement_effectue') || String(error.message).includes('paiement_reference') || String(error.message).includes('missionnaire_indemnites'))){
+                  if(error && (String(error.message).includes('rapports') || String(error.message).includes('missionnaire_dates') || String(error.message).includes('location_voiture') || String(error.message).includes('voiture_numero') || String(error.message).includes('paiement_effectue') || String(error.message).includes('paiement_reference') || String(error.message).includes('rapport_reference') || String(error.message).includes('missionnaire_indemnites'))){
                     console.warn('Colonne rapports ou missionnaire_dates manquante en update', error.message);
                     const retry=await supa.from('missions').update(baseUpdate).eq('id', updated.id);
                     if(retry.error) throw retry.error;
@@ -1393,12 +1419,12 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                   } if(error) throw error; setMissions(missions.map(m=>m.id===editingMission.id?updated:m)); }catch(e){ console.error(e); alert('Erreur update: '+e.message); stopSaving(); return; } }
                 setMissionMsg({type:'success', text:'✅ Modifiée • SR: '+getSrsById(updated.srs_id).nom}); setTimeout(()=>setMissionMsg(null),5000);
               }else{
-                const basePayload={titre:missionForm.titre, description:missionForm.description, lieu:missionForm.lieu||'', objectif:missionForm.objectif||'', srs_id:missionForm.srs_id, debut:missionForm.debut, fin:missionForm.fin, statut:missionForm.statut||'prevu', demandeur_nom:missionForm.demandeur_nom||'', demande_date:new Date().toISOString().slice(0,10), missionnaire_ids:missionForm.missionnaire_ids.map(x=>Number(x)), rapport_text:missionForm.rapport_text||'', rapport_statut:missionForm.rapport_statut||'', location_voiture:missionForm.location_voiture||false, voiture_numero:missionForm.voiture_numero||''};
-              const payload={...basePayload, rapports:missionForm.rapports||{}, missionnaire_dates:missionForm.missionnaire_dates||{}, paiement_effectue:missionForm.paiement_effectue||false, paiement_reference:missionForm.paiement_reference||'', missionnaire_indemnites:missionForm.missionnaire_indemnites||{}};
+                const basePayload={titre:missionForm.titre, description:missionForm.description, lieu:missionForm.lieu||'', objectif:missionForm.objectif||'', srs_id:missionForm.srs_id, debut:missionForm.debut, fin:missionForm.fin, statut:missionForm.statut||'prevu', demandeur_nom:missionForm.demandeur_nom||'', demande_date:new Date().toISOString().slice(0,10), missionnaire_ids:missionForm.missionnaire_ids.map(x=>Number(x)), rapport_text:missionForm.rapport_text||'', rapport_statut:missionForm.rapport_statut||'', rapport_reference:missionForm.rapport_reference||'', location_voiture:missionForm.location_voiture||false, voiture_numero:missionForm.voiture_numero||''};
+              const payload={...basePayload, rapports:missionForm.rapports||{}, missionnaire_dates:missionForm.missionnaire_dates||{}, paiement_effectue:missionForm.paiement_effectue||false, paiement_reference:missionForm.paiement_reference||'', rapport_reference:missionForm.rapport_reference||'', missionnaire_indemnites:missionForm.missionnaire_indemnites||{}};
                 if(supa){
                   try{
                     let {data, error}=await supa.from('missions').insert([payload]).select();
-                    if(error && (String(error.message).includes('rapports') || String(error.message).includes('missionnaire_dates') || String(error.message).includes('location_voiture') || String(error.message).includes('voiture_numero') || String(error.message).includes('paiement_effectue') || String(error.message).includes('paiement_reference') || String(error.message).includes('missionnaire_indemnites'))){
+                    if(error && (String(error.message).includes('rapports') || String(error.message).includes('missionnaire_dates') || String(error.message).includes('location_voiture') || String(error.message).includes('voiture_numero') || String(error.message).includes('paiement_effectue') || String(error.message).includes('paiement_reference') || String(error.message).includes('rapport_reference') || String(error.message).includes('missionnaire_indemnites'))){
                       console.warn('Colonne rapports ou missionnaire_dates manquante, retry sans ces colonnes', error.message);
                       const retry=await supa.from('missions').insert([basePayload]).select();
                       if(retry.error) throw retry.error;
@@ -1458,9 +1484,16 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                     e('span',null,'💰 Paiement effectué ?'),
                     e('span',{className:'ml-auto text-[10px] px-2 py-0.5 rounded-full font-bold '+(missionForm.paiement_effectue?'bg-[#5B21B6] text-white':'bg-white border border-violet-200 text-violet-700')}, missionForm.paiement_effectue?'✅ PAYÉ':'⏳ EN ATTENTE')
                   ),
-                  missionForm.paiement_effectue && e('div',{className:'mt-2'},
-                    e('label',{className:'text-[10px] font-bold text-slate-600'},'Référence de paiement *'),
-                    e('input',{type:'text', placeholder:'Ex: PV2611028, REF-2026-001, Virement ...', value:missionForm.paiement_reference||'', onChange:ev=>setMissionForm({...missionForm, paiement_reference:ev.target.value}), className:'mt-1 w-full border rounded-xl px-3 py-2 text-[12px] bg-white border-violet-300 focus:ring-2 focus:ring-violet-200', required:missionForm.paiement_effectue})
+                  missionForm.paiement_effectue && e('div',{className:'mt-1.5 flex items-center gap-2'},
+                    e('label',{className:'text-[9px] font-bold text-slate-600 shrink-0 whitespace-nowrap'},'Référence de paiement *'),
+                    e('input',{type:'text', placeholder:'Ex: PV2611180', value:missionForm.paiement_reference||'', onChange:ev=>setMissionForm({...missionForm, paiement_reference:ev.target.value}), className:'flex-1 min-w-0 border rounded-lg px-2 py-1 text-[11px] bg-white border-violet-300 focus:ring-2 focus:ring-violet-200', required:missionForm.paiement_effectue})
+                  )
+                ),
+                e('div',{className:'col-span-2'},
+                  e('div',{className:'bg-emerald-50 border border-emerald-200 rounded-lg p-1.5 flex items-center gap-2'},
+                    e('span',{className:'text-[12px] shrink-0'},'📄'),
+                    e('span',{className:'text-[9px] font-bold text-emerald-800 uppercase shrink-0 whitespace-nowrap'},'Référence du rapport'),
+                    e('input',{type:'text', placeholder:'Ex: RAP-2026-001', value:missionForm.rapport_reference||'', onChange:ev=>setMissionForm({...missionForm, rapport_reference:ev.target.value}), className:'flex-1 min-w-0 border rounded-lg px-2 py-1 text-[11px] bg-white border-emerald-200 focus:ring-2 focus:ring-emerald-200'})
                   )
                 ),
                 e('div',null,
@@ -1528,7 +1561,7 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                       return e('div',{key:mid, className:'flex items-center gap-2 bg-white border rounded-xl px-3 py-2'},
                         e('span',{className:'w-7 h-7 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-[10px] shrink-0'}, u.nom.substring(0,2).toUpperCase()),
                         e('span',{className:'flex-1 text-[11px] font-semibold truncate'}, u.nom),
-                        e('input',{type:'text', inputMode:'decimal', placeholder:'Montant Ar ex: 12500,50', value:val===''||val==null?'':fmtMilliers(val), onChange:ev=>{ const parsed=parseMontant(ev.target.value); const ni={...(missionForm.missionnaire_indemnites||{})}; if(parsed==null) delete ni[mid]; else ni[mid]=parsed; setMissionForm({...missionForm, missionnaire_indemnites:ni}); }, className:'w-[140px] border rounded-lg px-2 py-1.5 text-[11px] text-right bg-slate-50'}),
+                        e('input',{type:'text', inputMode:'decimal', placeholder:'Ex: 12 500,50', value:val===''||val==null?'':fmtMilliers(val), onChange:ev=>{ const parsed=parseMontant(ev.target.value); const ni={...(missionForm.missionnaire_indemnites||{})}; if(parsed==null) delete ni[mid]; else ni[mid]=parsed; setMissionForm({...missionForm, missionnaire_indemnites:ni}); }, className:'w-[120px] border rounded-lg px-1.5 py-1 text-[11px] text-right bg-slate-50'}),
                         e('span',{className:'text-[10px] text-slate-400 font-bold w-6 shrink-0'},'Ar')
                       );
                     }),
@@ -1549,7 +1582,7 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
               e('div',null, e('h3',{className:'font-bold text-[13px]'},'⚙️ Missionnaires'), e('div',{className:'text-[10px] opacity-80'}, missionnaires.length+' missionnaires')),
               e('button',{onClick:()=>setShowMissionnaireParam(false), className:'w-7 h-7 rounded-full bg-white/20 flex items-center justify-center'},'✕')
             ),
-            e('div',{className:'p-4 space-y-4 flex-1'},
+            e('div',{className:'p-2.5 space-y-2 flex-1'},
               missionnaireMsg && e('div',{className:'p-2 rounded-lg text-[11px] border '+(missionnaireMsg.type==='success'?'bg-green-50 border-green-200 text-green-800':'bg-red-50 border-red-200 text-red-700')}, missionnaireMsg.text),
               e('form',{onSubmit:async(ev)=>{
                 ev.preventDefault();
@@ -1599,23 +1632,23 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
         ),
         showMissionDetail && selectedMissionDetail && e('div',{className:'fixed inset-0 z-[60] flex justify-end'},
           e('div',{onClick:()=>setShowMissionDetail(false), className:'absolute inset-0 bg-black/30'}),
-          e('div',{className:'relative w-full max-w-[500px] h-full bg-white shadow-2xl overflow-y-auto flex flex-col'},
-            e('div',{className:'p-4 border-b flex justify-between items-center sticky top-0 text-white '+getStatutColor(getStatutAuto(selectedMissionDetail)).bar},
+          e('div',{className:'relative w-full max-w-[440px] h-full bg-white shadow-2xl overflow-y-auto flex flex-col'},
+            e('div',{className:'p-2 border-b flex justify-between items-center sticky top-0 text-white '+getStatutColor(getStatutAuto(selectedMissionDetail)).bar},
               e('div',null,
                 e('div',{className:'flex items-center gap-2'},
-                  e('span',{className:'text-[10px] px-2.5 py-1 rounded-full bg-white/20 font-bold'}, getSrsById(selectedMissionDetail.srs_id).nom),
-                  e('span',{className:'text-[9px] px-2.5 py-1 rounded-full bg-white/20 font-bold'}, getStatutColor(getStatutAuto(selectedMissionDetail)).label),
-                  selectedMissionDetail.paiement_effectue && e('span',{className:'text-[9px] px-2.5 py-1 rounded-full bg-white/20 font-bold'},'💰 PAYÉ')
+                  e('span',{className:'text-[9px] px-2 py-0.5 rounded-full bg-white/20 font-bold'}, getSrsById(selectedMissionDetail.srs_id).nom),
+                  e('span',{className:'text-[9px] px-2 py-0.5 rounded-full bg-white/20 font-bold'}, getStatutColor(getStatutAuto(selectedMissionDetail)).label),
+                  selectedMissionDetail.paiement_effectue && e('span',{className:'text-[9px] px-2 py-0.5 rounded-full bg-white/20 font-bold'},'💰 PAYÉ')
                 )
               ),
-              e('button',{onClick:()=>setShowMissionDetail(false), className:'w-8 h-8 rounded-full bg-white/20 flex items-center justify-center'},'✕')
+              e('button',{onClick:()=>setShowMissionDetail(false), className:'w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-[11px]'},'✕')
             ),
-            e('div',{className:'p-4 space-y-4 flex-1'},
-              e('div',{className:getStatutColor(getStatutAuto(selectedMissionDetail)).light+' border '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' rounded-xl p-3'},
-                e('div',{className:'text-[15px] font-bold text-slate-900'}, selectedMissionDetail.titre),
-                e('div',{className:'text-[12px] text-slate-700 mt-2 flex items-center gap-2'},
-                  e('span',{className:'bg-white px-4 py-2 rounded-full border text-[12px] font-bold flex items-center gap-2 shadow-sm tracking-wide '+getStatutColor(getStatutAuto(selectedMissionDetail)).border},
-                    e('span',{className:'text-[13px]'},'📅'),
+            e('div',{className:'p-2.5 space-y-2 flex-1'},
+              e('div',{className:getStatutColor(getStatutAuto(selectedMissionDetail)).light+' border '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' rounded-lg p-2'},
+                e('div',{className:'text-[13px] font-bold text-slate-900 leading-tight'}, selectedMissionDetail.titre),
+                e('div',{className:'text-[11px] text-slate-700 mt-1 flex items-center gap-1.5'},
+                  e('span',{className:'bg-white px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1.5 shadow-sm tracking-wide '+getStatutColor(getStatutAuto(selectedMissionDetail)).border},
+                    e('span',{className:'text-[11px]'},'📅'),
                     e('span',null, fmtFR(selectedMissionDetail.debut)),
                     e('span',{className:getStatutColor(getStatutAuto(selectedMissionDetail)).bar.replace('bg-','text-')+' font-black'},'→'),
                     e('span',null, fmtFR(selectedMissionDetail.fin))
@@ -1623,38 +1656,40 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                 )
               ),
               e('div',{className:'hidden'},''),
-              e('div',{className:'bg-slate-50 rounded-xl p-3'},
-                e('div',{className:'text-[10px] text-slate-400 uppercase mb-1 font-bold'},'Description'),
-                e('div',{className:'text-[11px] text-slate-700'}, selectedMissionDetail.description||'—')
+              e('div',{className:'bg-slate-50 rounded-lg p-2'},
+                e('div',{className:'text-[9px] text-slate-400 uppercase mb-0.5 font-bold'},'Description'),
+                e('div',{className:'text-[10.5px] leading-snug text-slate-700'}, selectedMissionDetail.description||'—')
               ),
-              selectedMissionDetail.location_voiture && e('div',{className:'bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center gap-3'},
-                e('div',{className:'w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-[16px]'},'🚗'),
+              selectedMissionDetail.location_voiture && e('div',{className:'bg-blue-50 border border-blue-200 rounded-lg p-2 flex items-center gap-2'},
+                e('div',{className:'w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-[13px] shrink-0'},'🚗'),
                 e('div',{className:'flex-1'},
-                  e('div',{className:'text-[10px] text-blue-500 uppercase font-bold'},'Location de voiture'),
-                  e('div',{className:'text-[13px] font-bold text-blue-900 tracking-wide'}, selectedMissionDetail.voiture_numero||'Numéro non renseigné')
+                  e('div',{className:'text-[9px] text-blue-500 uppercase font-bold'},'Location de voiture'),
+                  e('div',{className:'text-[11.5px] font-bold text-blue-900 tracking-wide leading-tight'}, selectedMissionDetail.voiture_numero||'Numéro non renseigné')
                 )
               ),
-              e('div',{className:getStatutColor(getStatutAuto(selectedMissionDetail)).light+' border '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' rounded-xl p-3 flex flex-col gap-2'},
-                e('div',{className:'flex items-center gap-3'},
-                  e('div',{className:'w-9 h-9 rounded-full '+getStatutColor(getStatutAuto(selectedMissionDetail)).bg+' '+getStatutColor(getStatutAuto(selectedMissionDetail)).text+' flex items-center justify-center text-[16px]'},'💰'),
+              e('div',{className:getStatutColor(getStatutAuto(selectedMissionDetail)).light+' border '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' rounded-lg p-1.5 flex flex-col gap-1'},
+                e('div',{className:'flex items-center gap-2'},
+                  e('div',{className:'w-7 h-7 rounded-full '+getStatutColor(getStatutAuto(selectedMissionDetail)).bg+' '+getStatutColor(getStatutAuto(selectedMissionDetail)).text+' flex items-center justify-center text-[13px] shrink-0'},'💰'),
                   e('div',{className:'flex-1'},
-                    e('div',{className:'text-[10px] '+getStatutColor(getStatutAuto(selectedMissionDetail)).text+' uppercase font-bold opacity-70'},'Paiement'),
-                    e('div',{className:'text-[13px] font-bold '+(selectedMissionDetail.paiement_effectue?getStatutColor(getStatutAuto(selectedMissionDetail)).text:'text-slate-700')}, selectedMissionDetail.paiement_effectue?'✅ Paiement effectué':'⏳ Paiement non effectué')
+                    e('div',{className:'text-[9px] '+getStatutColor(getStatutAuto(selectedMissionDetail)).text+' uppercase font-bold opacity-70'},'Paiement'),
+                    e('div',{className:'text-[11.5px] font-bold leading-tight '+(selectedMissionDetail.paiement_effectue?getStatutColor(getStatutAuto(selectedMissionDetail)).text:'text-slate-700')}, selectedMissionDetail.paiement_effectue?'✅ Paiement effectué':'⏳ Paiement non effectué')
                   ),
-                  e('label',{className:'flex items-center gap-2 cursor-pointer select-none bg-white border '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' rounded-full px-3 py-1.5 hover:'+getStatutColor(getStatutAuto(selectedMissionDetail)).light+' shrink-0'},
+                  e('label',{className:'flex items-center gap-1.5 cursor-pointer select-none bg-white border '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' rounded-full px-2 py-1 hover:'+getStatutColor(getStatutAuto(selectedMissionDetail)).light+' shrink-0'},
                     e('input',{type:'checkbox', checked:!!selectedMissionDetail.paiement_effectue, disabled:globalSaving, onChange:ev=>handleTogglePaiement(ev.target.checked), className:'w-4 h-4 rounded '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' '+getStatutColor(getStatutAuto(selectedMissionDetail)).bar.replace('bg-','text-')}),
-                    e('span',{className:'text-[11px] font-bold '+(selectedMissionDetail.paiement_effectue?getStatutColor(getStatutAuto(selectedMissionDetail)).text:'text-slate-500')}, selectedMissionDetail.paiement_effectue?'PAYÉ':'Cocher si payé')
+                    e('span',{className:'text-[10px] font-bold '+(selectedMissionDetail.paiement_effectue?getStatutColor(getStatutAuto(selectedMissionDetail)).text:'text-slate-500')}, selectedMissionDetail.paiement_effectue?'PAYÉ':'Cocher si payé')
                   )
                 ),
-                selectedMissionDetail.paiement_effectue && e('div',{className:'bg-white rounded-xl border '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' p-2.5'},
-                  e('label',{className:'text-[10px] font-bold '+getStatutColor(getStatutAuto(selectedMissionDetail)).text+' uppercase'},'Référence de paiement *'),
-                  e('input',{type:'text', placeholder:'Ex: PV2611028, REF-2026-001, Virement ...', value:selectedMissionDetail.paiement_reference||'', onChange:ev=>{ const v=ev.target.value; const upd={...selectedMissionDetail, paiement_reference:v}; setSelectedMissionDetail(upd); setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?upd:m)); }, onBlur:ev=>handleUpdatePaiementReference(ev.target.value), onKeyDown:ev=>{ if(ev.key==='Enter') ev.target.blur(); }, className:'mt-1 w-full border rounded-xl px-3 py-2 text-[12px] bg-white '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' focus:ring-2 focus:ring-violet-200'}),
-                  !(selectedMissionDetail.paiement_reference||'').trim() && e('div',{className:'text-[10px] text-amber-600 font-bold mt-1'},'⚠️ Renseignez la référence puis cliquez ailleurs pour enregistrer')
+                selectedMissionDetail.paiement_effectue && e('div',{className:'bg-white rounded-lg border '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' p-1.5 flex flex-col gap-1'},
+                  e('div',{className:'flex items-center gap-2'},
+                    e('label',{className:'text-[9px] font-bold '+getStatutColor(getStatutAuto(selectedMissionDetail)).text+' uppercase shrink-0 whitespace-nowrap'},'Référence de paiement *'),
+                    e('input',{type:'text', placeholder:'Ex: PV2611180', value:selectedMissionDetail.paiement_reference||'', onChange:ev=>{ const v=ev.target.value; const upd={...selectedMissionDetail, paiement_reference:v}; setSelectedMissionDetail(upd); setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?upd:m)); }, onBlur:ev=>handleUpdatePaiementReference(ev.target.value), onKeyDown:ev=>{ if(ev.key==='Enter') ev.target.blur(); }, className:'flex-1 min-w-0 border rounded-lg px-2 py-1 text-[11px] bg-white '+getStatutColor(getStatutAuto(selectedMissionDetail)).border+' focus:ring-2 focus:ring-violet-200'})
+                  ),
+                  !(selectedMissionDetail.paiement_reference||'').trim() && e('div',{className:'text-[9px] text-amber-600 font-bold'},'⚠️ Renseignez la référence puis cliquez ailleurs pour enregistrer')
                 )
               ),
               e('div',null,
-                e('h4',{className:'text-[11px] font-bold text-slate-700 mb-2'},'👥 Missionnaires ('+(selectedMissionDetail.missionnaire_ids||[]).length+')'+(getStatutAuto(selectedMissionDetail)==='termine'?' • Rapports':'')+(getTotalIndemnites(selectedMissionDetail)>0?' • 💰 Total: '+fmtAr(getTotalIndemnites(selectedMissionDetail)) : '')),
-                e('div',{className:'space-y-1.5'},
+                e('h4',{className:'text-[10.5px] font-bold text-slate-700 mb-1'},'👥 Missionnaires ('+(selectedMissionDetail.missionnaire_ids||[]).length+')'+(getStatutAuto(selectedMissionDetail)==='termine'?' • Rapports':'')+(getTotalIndemnites(selectedMissionDetail)>0?' • 💰 Total: '+fmtAr(getTotalIndemnites(selectedMissionDetail)) : '')),
+                e('div',{className:'space-y-1'},
                   (selectedMissionDetail.missionnaire_ids||[]).map(mid=>{
                     const u=getMissionnaireById(mid);
                     const isTermine=getStatutAuto(selectedMissionDetail)==='termine';
@@ -1663,12 +1698,12 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                     const allRapportsCompletesCheck=idsCheck.length>0 && idsCheck.every(id=>selectedMissionDetail.rapports && selectedMissionDetail.rapports[id]);
                     const varDatesDetail=selectedMissionDetail.missionnaire_dates && selectedMissionDetail.missionnaire_dates[mid];
                     const hasVarDatesDetail=!!varDatesDetail && (varDatesDetail.debut!==selectedMissionDetail.debut || varDatesDetail.fin!==selectedMissionDetail.fin);
-                    return e('div',{key:mid, className:'flex items-center gap-2 bg-white border rounded-xl px-3 py-2 '+(isTermine?'hover:bg-emerald-50/50':'')+(allRapportsCompletesCheck?' opacity-75 bg-emerald-50/30':'')+(hasVarDatesDetail?' border-amber-300':'')},
-                      e('div',{className:'w-8 h-8 rounded-full '+(hasRapport?'bg-emerald-100 text-emerald-700':'bg-blue-100 text-blue-700')+' flex items-center justify-center font-bold text-[10px]'}, u.nom.substring(0,2).toUpperCase()),
-                      e('div',{className:'flex-1 min-w-0'}, e('div',{className:'text-[11px] font-semibold flex items-center gap-1.5 flex-wrap '+(hasRapport?'text-emerald-700':'')}, e('span',{className:'truncate'}, u.nom), hasVarDatesDetail && e('span',{className:'text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold border border-amber-200 whitespace-nowrap'}, '📅 '+fmtFR(varDatesDetail.debut)+' → '+fmtFR(varDatesDetail.fin))), e('div',{className:'text-[9px] text-slate-500 truncate'}, u.fonction||'')),
+                    return e('div',{key:mid, className:'flex items-center gap-2 bg-white border rounded-lg px-2 py-1.5 '+(isTermine?'hover:bg-emerald-50/50':'')+(allRapportsCompletesCheck?' opacity-75 bg-emerald-50/30':'')+(hasVarDatesDetail?' border-amber-300':'')},
+                      e('div',{className:'w-6 h-6 rounded-full '+(hasRapport?'bg-emerald-100 text-emerald-700':'bg-blue-100 text-blue-700')+' flex items-center justify-center font-bold text-[9px] shrink-0'}, u.nom.substring(0,2).toUpperCase()),
+                      e('div',{className:'flex-1 min-w-0'}, e('div',{className:'text-[10.5px] font-semibold leading-tight flex items-center gap-1 flex-wrap '+(hasRapport?'text-emerald-700':'')}, e('span',{className:'truncate'}, u.nom), hasVarDatesDetail && e('span',{className:'text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold border border-amber-200 whitespace-nowrap'}, '📅 '+fmtFR(varDatesDetail.debut)+' → '+fmtFR(varDatesDetail.fin))), e('div',{className:'text-[8.5px] text-slate-500 truncate leading-tight'}, u.fonction||'')),
                       e('div',{className:'flex items-center gap-1 shrink-0', title:'Indemnité allouée'},
                         e('span',{className:'text-[11px]'},'💰'),
-                        e('input',{type:'text', inputMode:'decimal', placeholder:'Indemnité Ar ex: 12500,50', value:selectedMissionDetail.missionnaire_indemnites && selectedMissionDetail.missionnaire_indemnites[mid]!=null ? fmtMilliers(selectedMissionDetail.missionnaire_indemnites[mid]) : '', onChange:ev=>{ const parsed=parseMontant(ev.target.value); const ni={...(selectedMissionDetail.missionnaire_indemnites||{})}; if(parsed==null) delete ni[mid]; else ni[mid]=parsed; const upd={...selectedMissionDetail, missionnaire_indemnites:ni}; setSelectedMissionDetail(upd); setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?upd:m)); }, onBlur:ev=>handleUpdateIndemnite(mid, ev.target.value), onKeyDown:ev=>{ if(ev.key==='Enter') ev.target.blur(); }, className:'w-[110px] border rounded-lg px-2 py-1.5 text-[11px] text-right bg-slate-50'}),
+                        e('input',{type:'text', inputMode:'decimal', placeholder:'Indemnité', value:selectedMissionDetail.missionnaire_indemnites && selectedMissionDetail.missionnaire_indemnites[mid]!=null ? fmtMilliers(selectedMissionDetail.missionnaire_indemnites[mid]) : '', onChange:ev=>{ const parsed=parseMontant(ev.target.value); const ni={...(selectedMissionDetail.missionnaire_indemnites||{})}; if(parsed==null) delete ni[mid]; else ni[mid]=parsed; const upd={...selectedMissionDetail, missionnaire_indemnites:ni}; setSelectedMissionDetail(upd); setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?upd:m)); }, onBlur:ev=>handleUpdateIndemnite(mid, ev.target.value), onKeyDown:ev=>{ if(ev.key==='Enter') ev.target.blur(); }, className:'w-[96px] border rounded-lg px-1.5 py-1 text-[10.5px] text-right bg-slate-50'}),
                         e('span',{className:'text-[10px] text-slate-400 font-bold'},'Ar')
                       ),
                       isTermine && e('label',{className:'flex items-center gap-2 cursor-pointer shrink-0'},
@@ -1694,11 +1729,26 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                   })
                 ),
                 null
-              )
+              ),
+              // Référence du rapport : en bas, après les missionnaires, visible seulement si tous les rapports sont cochés
+              ((selectedMissionDetail.missionnaire_ids||[]).length>0 && (selectedMissionDetail.missionnaire_ids||[]).every(mid=>selectedMissionDetail.rapports && selectedMissionDetail.rapports[mid])) && e('div',{className:'bg-emerald-50 border border-emerald-200 rounded-lg p-1.5 flex flex-col gap-1'},
+                e('div',{className:'flex items-center gap-1.5'},
+                  e('div',{className:'w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[12px] shrink-0'},'📄'),
+                  e('div',{className:'flex-1 min-w-0'},
+                    e('div',{className:'text-[9px] text-emerald-600 uppercase font-bold opacity-70'},'Rapport de mission'),
+                    e('div',{className:'text-[11.5px] font-bold leading-tight text-emerald-800 truncate'}, (selectedMissionDetail.rapport_reference||'').trim() ? '✅ '+selectedMissionDetail.rapport_reference : '📄 Référence du rapport')
+                  )
+                ),
+                e('div',{className:'bg-white rounded-lg border border-emerald-200 p-1.5 flex items-center gap-2'},
+                  e('label',{className:'text-[9px] font-bold text-emerald-700 uppercase shrink-0 whitespace-nowrap'},'Référence du rapport'),
+                  e('input',{type:'text', placeholder:'Ex: RAP-2026-001', value:selectedMissionDetail.rapport_reference||'', onChange:ev=>{ const v=ev.target.value; const upd={...selectedMissionDetail, rapport_reference:v}; setSelectedMissionDetail(upd); setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?upd:m)); }, onBlur:ev=>handleUpdateRapportReference(ev.target.value), onKeyDown:ev=>{ if(ev.key==='Enter') ev.target.blur(); }, className:'flex-1 min-w-0 border rounded-lg px-2 py-1 text-[11px] bg-white border-emerald-200 focus:ring-2 focus:ring-emerald-200'})
+                )
+              ),
+              (getStatutAuto(selectedMissionDetail)==='termine' && !((selectedMissionDetail.missionnaire_ids||[]).length>0 && (selectedMissionDetail.missionnaire_ids||[]).every(mid=>selectedMissionDetail.rapports && selectedMissionDetail.rapports[mid]))) && e('div',{className:'text-[9px] text-slate-400 font-bold px-1'},'📄 Cochez tous les rapports ci-dessus pour saisir la référence du rapport')
             ),
-            e('div',{className:'p-3 border-t bg-slate-50 flex gap-2'},
-              (()=>{ const ids=selectedMissionDetail.missionnaire_ids||[]; const allRapportsCompletes=ids.length>0 && ids.every(mid=>selectedMissionDetail.rapports && selectedMissionDetail.rapports[mid]); if(allRapportsCompletes){ return null; } return e('button',{onClick:()=>{ setShowMissionDetail(false); setEditingMission(selectedMissionDetail); setMissionForm({titre:selectedMissionDetail.titre, description:selectedMissionDetail.description, lieu:selectedMissionDetail.lieu||'', objectif:selectedMissionDetail.objectif||'', srs_id:selectedMissionDetail.srs_id||srs[0]?.id||'', debut:selectedMissionDetail.debut, fin:selectedMissionDetail.fin, missionnaire_ids:selectedMissionDetail.missionnaire_ids||[], statut:selectedMissionDetail.statut, demandeur_nom:selectedMissionDetail.demandeur_nom||'', rapport_text:selectedMissionDetail.rapport_text||'', rapport_statut:selectedMissionDetail.rapport_statut||'', rapports:selectedMissionDetail.rapports||{}, missionnaire_dates:selectedMissionDetail.missionnaire_dates||{}, location_voiture:selectedMissionDetail.location_voiture||false, voiture_numero:selectedMissionDetail.voiture_numero||'', paiement_effectue:selectedMissionDetail.paiement_effectue||false, paiement_reference:selectedMissionDetail.paiement_reference||'', missionnaire_indemnites:selectedMissionDetail.missionnaire_indemnites||{}}); setUseVariableDates(!!(selectedMissionDetail.missionnaire_dates && Object.keys(selectedMissionDetail.missionnaire_dates).length>0)); setShowMissionModal(true); }, className:'flex-1 text-white py-2 rounded-xl text-[11px] font-bold '+getStatutColor(getStatutAuto(selectedMissionDetail)).bar},'✏️ Modifier'); })(),
-              e('button',{onClick:()=>setShowMissionDetail(false), className:'px-4 py-2 bg-white border rounded-xl text-[11px]'},'Fermer')
+            e('div',{className:'p-2 border-t bg-slate-50 flex gap-2'},
+              (()=>{ const ids=selectedMissionDetail.missionnaire_ids||[]; const allRapportsCompletes=ids.length>0 && ids.every(mid=>selectedMissionDetail.rapports && selectedMissionDetail.rapports[mid]); if(allRapportsCompletes){ return null; } return e('button',{onClick:()=>{ setShowMissionDetail(false); setEditingMission(selectedMissionDetail); setMissionForm({titre:selectedMissionDetail.titre, description:selectedMissionDetail.description, lieu:selectedMissionDetail.lieu||'', objectif:selectedMissionDetail.objectif||'', srs_id:selectedMissionDetail.srs_id||srs[0]?.id||'', debut:selectedMissionDetail.debut, fin:selectedMissionDetail.fin, missionnaire_ids:selectedMissionDetail.missionnaire_ids||[], statut:selectedMissionDetail.statut, demandeur_nom:selectedMissionDetail.demandeur_nom||'', rapport_text:selectedMissionDetail.rapport_text||'', rapport_statut:selectedMissionDetail.rapport_statut||'', rapports:selectedMissionDetail.rapports||{}, missionnaire_dates:selectedMissionDetail.missionnaire_dates||{}, location_voiture:selectedMissionDetail.location_voiture||false, voiture_numero:selectedMissionDetail.voiture_numero||'', paiement_effectue:selectedMissionDetail.paiement_effectue||false, paiement_reference:selectedMissionDetail.paiement_reference||'', rapport_reference:selectedMissionDetail.rapport_reference||'', missionnaire_indemnites:selectedMissionDetail.missionnaire_indemnites||{}}); setUseVariableDates(!!(selectedMissionDetail.missionnaire_dates && Object.keys(selectedMissionDetail.missionnaire_dates).length>0)); setShowMissionModal(true); }, className:'flex-1 text-white py-2 rounded-xl text-[11px] font-bold '+getStatutColor(getStatutAuto(selectedMissionDetail)).bar},'✏️ Modifier'); })(),
+              e('button',{onClick:()=>setShowMissionDetail(false), className:'px-3 py-1.5 bg-white border rounded-xl text-[11px]'},'Fermer')
             )
           )
         )
@@ -1709,7 +1759,7 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
   return e('div',{className:'min-h-screen'},
 
     e('div',{className:'bg-[#5B21B6] text-white px-4 py-2.5 flex justify-between items-center sticky top-0 z-40 shadow'},
-      e('div',{className:'flex items-center gap-3'},
+      e('div',{className:'flex items-center gap-2'},
         e('button',{onClick:()=>setSelectedModule(null), className:'w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-[14px]', title:'Retour aux modules'},'←'),
         e('div',{className:'w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center font-bold text-[13px]'},'P'),
         e('div',null,
