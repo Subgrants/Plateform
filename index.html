@@ -1063,7 +1063,7 @@ function App(){
       if(missionSearch){
         const q=missionSearch.toLowerCase();
         const missionnaireNames=(m.missionnaire_ids||[]).map(mid=>{ const u=getMissionnaireById(mid); return (u?.nom||'').toLowerCase(); }).join(' ');
-        if(!((m.titre||'').toLowerCase().includes(q) || (m.description||'').toLowerCase().includes(q) || missionnaireNames.includes(q) || (m.paiement_reference||'').toLowerCase().includes(q) || (m.rapport_reference||'').toLowerCase().includes(q) || String(m.voiture_numero||'').toLowerCase().includes(q))) return false;
+        if(!((m.titre||'').toLowerCase().includes(q) || (m.description||'').toLowerCase().includes(q) || (getSrsById(m.srs_id).nom||'').toLowerCase().includes(q) || missionnaireNames.includes(q) || (m.paiement_reference||'').toLowerCase().includes(q) || String(m.voiture_numero||'').toLowerCase().includes(q))) return false;
       }
       if(missionStatutFilter!=='Tous'){
         const autoStatut=getStatutAuto(m);
@@ -1082,7 +1082,17 @@ function App(){
         if(!(msLower===filterLower || msLower===srNomLower || msLower===srCodeLower || String(m.srs_id)===String(srMatch?.id))) return false;
       }
       if(missionConflitFilter!=='Tous'){
-        const hasConflit=missionnaires.some(mis=> m.missionnaire_ids&&m.missionnaire_ids.map(String).includes(String(mis.id)) && checkConflits(mis.id, m.debut, m.fin, m.id).length>0);
+        // FIX conflit Urbain / ACT 68 : ne tester que le missionnaire filtré (si un filtre est actif),
+        // et toujours avec ses dates propres (missionnaire_dates), pas les dates globales de la mission.
+        // Avant, ACT 68 apparaissait car on testait tous les missionnaires de la mission
+        // avec les dates globales m.debut/m.fin, qui chevauchaient ACT 59/162 même si
+        // les dates propres d'Urbain dans ACT 68 ne chevauchaient pas.
+        const idsToCheck=missionMissionnaireFilter!=='Tous' ? [missionMissionnaireFilter] : (m.missionnaire_ids||[]);
+        const hasConflit=idsToCheck.some(mid=>{
+          if(!m.missionnaire_ids||!m.missionnaire_ids.map(String).includes(String(mid))) return false;
+          const md=getMissionnaireDates(m, mid);
+          return checkConflits(mid, md.debut, md.fin, m.id).length>0;
+        });
         if(missionConflitFilter==='conflit' && !hasConflit) return false;
         if(missionConflitFilter==='sans_conflit' && hasConflit) return false;
       }
@@ -1220,7 +1230,7 @@ function App(){
                   return e('option',{key:s.id, value:s.id}, s.nom);
                 })
               ),
-              e('input',{type:'text', placeholder:'🔍 Rechercher mission, missionnaire, réf. paiement, réf. rapport, n° voiture...', value:missionSearch, onChange:ev=>setMissionSearch(ev.target.value), className:'flex-1 min-w-[160px] border rounded-full px-3 py-1.5 text-[11px] bg-slate-50 font-medium h-[32px]'}),
+              e('input',{type:'text', placeholder:'🔍 Rechercher mission, SR, missionnaire, réf. paiement, n° voiture...', value:missionSearch, onChange:ev=>setMissionSearch(ev.target.value), className:'flex-1 min-w-[160px] border rounded-full px-3 py-1.5 text-[11px] bg-slate-50 font-medium h-[32px]'}),
               e('select',{value:missionStatutFilter, onChange:ev=>setMissionStatutFilter(ev.target.value), className:'border rounded-full px-3 py-1.5 text-[11px] bg-white font-medium h-[32px]'},
                 e('option',null,'Tous statuts'), e('option',{value:'prevu'},'🟡 Prévues'), e('option',{value:'en_cours'},'🔵 En cours'), e('option',{value:'termine'},'🟢 Terminées')
               ),
@@ -1347,8 +1357,8 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                         )
                       ),
                       (()=>{ const ids=m.missionnaire_ids||[]; const allRapportsCompletes=ids.length>0 && ids.every(mid=>m.rapports && m.rapports[mid]); return e('div',{className:'shrink-0 flex flex-col items-end gap-1.5 ml-2'},
-                        m.paiement_effectue && e('div',{className:'flex items-center gap-1.5'}, e('span',{className:'text-[9px] px-2 py-1 rounded-full font-bold border flex items-center gap-1 shrink-0 '+col.bg+' '+col.text+' '+col.border},'💰 Payé'), m.paiement_reference && e('span',{className:'text-[11px] font-bold '+col.text+' truncate max-w-[180px]', title:m.paiement_reference}, 'Réf: '+m.paiement_reference)),
-                        allRapportsCompletes ? e('div',{className:'flex items-center gap-1.5'}, e('span',{className:'text-[9px] px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 flex items-center gap-1 shrink-0'}, '🔒 Rapports complets'), m.rapport_reference && e('span',{className:'text-[11px] font-bold text-emerald-700 truncate max-w-[180px]', title:m.rapport_reference}, 'Réf. '+m.rapport_reference)) : e('div',{className:'flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200'},
+                        m.paiement_effectue && e('div',{className:'flex flex-col items-end gap-0.5'}, e('span',{className:'text-[9px] px-2 py-1 rounded-full font-bold border flex items-center gap-1 '+col.bg+' '+col.text+' '+col.border},'💰 Payé'), m.paiement_reference && e('span',{className:'text-[9px] font-bold '+col.text+' truncate max-w-[140px]', title:m.paiement_reference}, 'Réf: '+m.paiement_reference)),
+                        allRapportsCompletes ? e('span',{className:'text-[9px] px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 flex items-center gap-1'}, '🔒 Rapports complets') : e('div',{className:'flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200'},
                         e('div',{className:'flex gap-1.5'},
                           e('button',{onClick:(ev)=>{ ev.stopPropagation(); setEditingMission(m); setMissionForm({titre:m.titre, description:m.description, lieu:'', objectif:m.objectif||'', srs_id:m.srs_id||srs[0]?.id||srs[0]?.nom||'', debut:m.debut, fin:m.fin, missionnaire_ids:m.missionnaire_ids||[], statut:m.statut, demandeur_nom:m.demandeur_nom||'', rapport_text:m.rapport_text||'', rapport_statut:m.rapport_statut||'', rapports:m.rapports||{}, missionnaire_dates:m.missionnaire_dates||{}, location_voiture:m.location_voiture||false, voiture_numero:m.voiture_numero||'', paiement_effectue:m.paiement_effectue||false, paiement_reference:m.paiement_reference||'', rapport_reference:m.rapport_reference||'', missionnaire_indemnites:m.missionnaire_indemnites||{}}); setUseVariableDates(!!(m.missionnaire_dates && Object.keys(m.missionnaire_dates).length>0)); setShowMissionModal(true); }, className:'w-7 h-7 rounded-full bg-white border border-slate-200 hover:bg-amber-50 hover:border-amber-300 flex items-center justify-center text-[11px] shadow-sm hover:scale-110 transition-all'},'✏️'),
                           e('button',{onClick:async(ev)=>{ ev.stopPropagation(); if(confirm('Supprimer '+m.titre+' ?')){ setMissions(missions.filter(x=>x.id!==m.id)); if(supa){ try{ await supa.from('missions').delete().eq('id', m.id); }catch(e){} } } }, className:'w-7 h-7 rounded-full bg-white border border-slate-200 hover:bg-red-50 hover:border-red-300 flex items-center justify-center text-[11px] shadow-sm hover:scale-110 transition-all'},'🗑️')
@@ -1493,7 +1503,7 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                   e('div',{className:'bg-emerald-50 border border-emerald-200 rounded-lg p-1.5 flex items-center gap-2'},
                     e('span',{className:'text-[12px] shrink-0'},'📄'),
                     e('span',{className:'text-[9px] font-bold text-emerald-800 uppercase shrink-0 whitespace-nowrap'},'Référence du rapport'),
-                    e('input',{type:'text', placeholder:'Ex: SRE2601001', value:missionForm.rapport_reference||'', onChange:ev=>setMissionForm({...missionForm, rapport_reference:ev.target.value}), className:'flex-1 min-w-0 border rounded-lg px-2 py-1 text-[11px] bg-white border-emerald-200 focus:ring-2 focus:ring-emerald-200'})
+                    e('input',{type:'text', placeholder:'Ex: RAP-2026-001', value:missionForm.rapport_reference||'', onChange:ev=>setMissionForm({...missionForm, rapport_reference:ev.target.value}), className:'flex-1 min-w-0 border rounded-lg px-2 py-1 text-[11px] bg-white border-emerald-200 focus:ring-2 focus:ring-emerald-200'})
                   )
                 ),
                 e('div',null,
@@ -1739,7 +1749,7 @@ kpis.conflits>0 && (()=>{ const allConflits=getAllConflits(); return e('div',{cl
                 ),
                 e('div',{className:'bg-white rounded-lg border border-emerald-200 p-1.5 flex items-center gap-2'},
                   e('label',{className:'text-[9px] font-bold text-emerald-700 uppercase shrink-0 whitespace-nowrap'},'Référence du rapport'),
-                  e('input',{type:'text', placeholder:'Ex: SRE2601001', value:selectedMissionDetail.rapport_reference||'', onChange:ev=>{ const v=ev.target.value; const upd={...selectedMissionDetail, rapport_reference:v}; setSelectedMissionDetail(upd); setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?upd:m)); }, onBlur:ev=>handleUpdateRapportReference(ev.target.value), onKeyDown:ev=>{ if(ev.key==='Enter') ev.target.blur(); }, className:'flex-1 min-w-0 border rounded-lg px-2 py-1 text-[11px] bg-white border-emerald-200 focus:ring-2 focus:ring-emerald-200'})
+                  e('input',{type:'text', placeholder:'Ex: RAP-2026-001', value:selectedMissionDetail.rapport_reference||'', onChange:ev=>{ const v=ev.target.value; const upd={...selectedMissionDetail, rapport_reference:v}; setSelectedMissionDetail(upd); setMissions(prevM=>prevM.map(m=>m.id===selectedMissionDetail.id?upd:m)); }, onBlur:ev=>handleUpdateRapportReference(ev.target.value), onKeyDown:ev=>{ if(ev.key==='Enter') ev.target.blur(); }, className:'flex-1 min-w-0 border rounded-lg px-2 py-1 text-[11px] bg-white border-emerald-200 focus:ring-2 focus:ring-emerald-200'})
                 )
               ),
               (getStatutAuto(selectedMissionDetail)==='termine' && !((selectedMissionDetail.missionnaire_ids||[]).length>0 && (selectedMissionDetail.missionnaire_ids||[]).every(mid=>selectedMissionDetail.rapports && selectedMissionDetail.rapports[mid]))) && e('div',{className:'text-[9px] text-slate-400 font-bold px-1'},'📄 Cochez tous les rapports ci-dessus pour saisir la référence du rapport')
