@@ -1063,7 +1063,7 @@ function App(){
       if(missionSearch){
         const q=missionSearch.toLowerCase();
         const missionnaireNames=(m.missionnaire_ids||[]).map(mid=>{ const u=getMissionnaireById(mid); return (u?.nom||'').toLowerCase(); }).join(' ');
-        if(!((m.titre||'').toLowerCase().includes(q) || (m.description||'').toLowerCase().includes(q) || (getSrsById(m.srs_id).nom||'').toLowerCase().includes(q) || missionnaireNames.includes(q) || (m.paiement_reference||'').toLowerCase().includes(q) || String(m.voiture_numero||'').toLowerCase().includes(q))) return false;
+        if(!((m.titre||'').toLowerCase().includes(q) || (m.description||'').toLowerCase().includes(q) || missionnaireNames.includes(q) || (m.paiement_reference||'').toLowerCase().includes(q) || (m.rapport_reference||'').toLowerCase().includes(q) || String(m.voiture_numero||'').toLowerCase().includes(q))) return false;
       }
       if(missionStatutFilter!=='Tous'){
         const autoStatut=getStatutAuto(m);
@@ -1220,7 +1220,7 @@ function App(){
                   return e('option',{key:s.id, value:s.id}, s.nom);
                 })
               ),
-              e('input',{type:'text', placeholder:'🔍 Rechercher mission, SR, missionnaire, réf. paiement, n° voiture...', value:missionSearch, onChange:ev=>setMissionSearch(ev.target.value), className:'flex-1 min-w-[160px] border rounded-full px-3 py-1.5 text-[11px] bg-slate-50 font-medium h-[32px]'}),
+              e('input',{type:'text', placeholder:'🔍 Rechercher mission, missionnaire, réf. paiement, réf. rapport, n° voiture...', value:missionSearch, onChange:ev=>setMissionSearch(ev.target.value), className:'flex-1 min-w-[160px] border rounded-full px-3 py-1.5 text-[11px] bg-slate-50 font-medium h-[32px]'}),
               e('select',{value:missionStatutFilter, onChange:ev=>setMissionStatutFilter(ev.target.value), className:'border rounded-full px-3 py-1.5 text-[11px] bg-white font-medium h-[32px]'},
                 e('option',null,'Tous statuts'), e('option',{value:'prevu'},'🟡 Prévues'), e('option',{value:'en_cours'},'🔵 En cours'), e('option',{value:'termine'},'🟢 Terminées')
               ),
